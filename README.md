@@ -2,7 +2,7 @@
 
 > **Ecosystem Role:** **Project 3 / Phase 3** — *Analyze Audience, Clusters & Anomalies* in the 4-Phase Pakistani D2C Marketing Big Data Ecosystem (`Project 4 / Phase 1 Publisher` → `Project 1 / Phase 2 Sentiment` → `Project 3 / Phase 3 Audience Intelligence` → `Project 2 / Phase 4 Budget Optimizer`).
 
-A full-stack FastAPI + React + scikit-learn analytics and marketing Q&A platform anchored on a **Lahore-based Pakistani online fashion brand selling women's lawn suits** (`Eid Collection`, `11.11 Sale`, `12.12 Sale`, `Summer Lawn`) with public benchmark context referencing **Sapphire**, **Khaadi**, and **Gul Ahmed**.
+A full-stack FastAPI + React + scikit-learn analytics and marketing Q&A platform anchored on a **Lahore-based Pakistani online fashion brand selling women's lawn suits** (`Eid Collection`, `11.11`, `12.12`, `Summer Lawn`) with public benchmark context referencing **Sapphire**, **Khaadi**, and **Gul Ahmed**.
 
 ## Features & Spec Coverage
 

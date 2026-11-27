@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
+from backend.load_hf_catalog import HF_SOURCE_URL, fetch_hf_pakistani_catalogue
+
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 PLATFORMS = ["Instagram", "TikTok", "Facebook", "YouTube"]
-CAMPAIGNS = ["Eid Collection", "11.11 Sale", "12.12 Sale", "Summer Lawn"]
+CAMPAIGNS = ["Eid Collection", "11.11", "12.12", "Summer Lawn"]
 CONTENT_TYPES = [
     "Reel",
     "Product Photo",
@@ -20,7 +22,7 @@ CONTENT_TYPES = [
     "Sale Announcement",
     "Eid Campaign",
 ]
-REFERENCE_BRANDS = ["Sapphire", "Khaadi", "Gul Ahmed"]
+BENCHMARK_BRANDS = ["Sapphire", "Khaadi", "Gul Ahmed"]
 D2C_BRAND = "ZariLoom Lahore"
 CITIES = ["Lahore", "Karachi", "Islamabad", "Rawalpindi", "Faisalabad"]
 
@@ -33,15 +35,16 @@ COMMENT_TEMPLATES = {
         ("Roman Urdu", "Negative", "Barrier/Complaint", "Price bohat zyada hai."),
         ("Roman Urdu", "Neutral", "Possible inquiry", "3 piece stitched ki price bata dein please."),
         ("Urdu", "Neutral", "Possible inquiry", "اس لان سوٹ کی قیمت کیا ہے؟"),
-        ("Urdu", "Negative", "Barrier/Complaint", "قیمت تھوڑی زیادہ ہے۔"),
+        ("Urdu", "Negative", "Barrier/Complaint", "اس سوٹ کی قیمت کافی زیادہ ہے۔"),
     ],
     "Discounts": [
         ("English", "Positive", "Possible inquiry", "Any discount on this suit?"),
-        ("English", "Positive", "High intent", "Waiting for 11.11 Sale markdown to order two."),
+        ("English", "Positive", "High intent", "Waiting for 11.11 markdown to order two."),
         ("English", "Neutral", "Possible inquiry", "Is there a bundle offer for Eid Collection?"),
         ("Roman Urdu", "Neutral", "Possible inquiry", "12.12 sale par kitna discount milega?"),
         ("Roman Urdu", "Positive", "Possible inquiry", "Card discount ya coupon code available hai?"),
-        ("Urdu", "Neutral", "Possible inquiry", "کیا اس پر عید ڈسکاؤنٹ دستیاب ہے؟"),
+        ("Urdu", "Neutral", "Possible inquiry", "کیا اس لان سوٹ پر عید ڈسکاؤنٹ دستیاب ہے؟"),
+        ("Urdu", "Positive", "High intent", "11.11 سیل میں دو سوٹ آرڈر کرنے ہیں۔"),
     ],
     "Delivery": [
         ("English", "Neutral", "Possible inquiry", "How many days does delivery take to Lahore?"),
@@ -57,6 +60,7 @@ COMMENT_TEMPLATES = {
         ("Roman Urdu", "Negative", "Barrier/Complaint", "Order kiye hue 8 din ho gaye, abhi tak receive nahi hua."),
         ("Roman Urdu", "Negative", "Barrier/Complaint", "Rider ne call nahi ki aur parcel return mark kar diya."),
         ("Urdu", "Negative", "Barrier/Complaint", "آرڈر کیے ہوئے ایک ہفتہ ہو گیا ابھی تک نہیں ملا۔"),
+        ("Urdu", "Negative", "Barrier/Complaint", "پارسل کی ڈیلیوری میں بہت تاخیر ہو رہی ہے۔"),
     ],
     "Availability": [
         ("English", "Neutral", "Possible inquiry", "Is this available in Karachi?"),
@@ -64,6 +68,7 @@ COMMENT_TEMPLATES = {
         ("Roman Urdu", "Neutral", "Possible inquiry", "Lahore Gulberg outlet par available hai?"),
         ("Roman Urdu", "Neutral", "Possible inquiry", "Restock kab tak hoga yeh design?"),
         ("Urdu", "Neutral", "Possible inquiry", "کیا یہ ڈیزائن کراچی میں دستیاب ہے؟"),
+        ("Urdu", "Neutral", "Possible inquiry", "یہ رنگ دوبارہ اسٹاک میں کب آئے گا؟"),
     ],
     "Sizing": [
         ("English", "Neutral", "Possible inquiry", "Do you have size XL in stitched pret?"),
@@ -71,6 +76,7 @@ COMMENT_TEMPLATES = {
         ("Roman Urdu", "Neutral", "Possible inquiry", "Medium size ki measurement bata dein."),
         ("Roman Urdu", "Negative", "Barrier/Complaint", "Stitched small ki sleeves thori tight hoti hain."),
         ("Urdu", "Neutral", "Possible inquiry", "اسٹچڈ سوٹ میں میڈیم اور لارج سائز دستیاب ہیں؟"),
+        ("Urdu", "Neutral", "Possible inquiry", "براہ کرم شرٹ کی لمبائی اور سائز چارٹ شیئر کریں۔"),
     ],
     "Fabric quality": [
         ("English", "Positive", "Browsing", "Swiss voile dupatta and 90/70 lawn look super airy!"),
@@ -78,6 +84,7 @@ COMMENT_TEMPLATES = {
         ("Roman Urdu", "Positive", "Browsing", "Kapra garmi ke liye bohat soft aur breathable lag raha hai."),
         ("Roman Urdu", "Neutral", "Possible inquiry", "Dupatta chiffon ka hai ya organza ka?"),
         ("Urdu", "Positive", "Browsing", "کپڑے کی کوالٹی بہت عمدہ اور گرمیوں کے لیے بہترین لگ رہی ہے۔"),
+        ("Urdu", "Positive", "High intent", "شفون دوپٹے کی کڑھائی بہت نفیس لگ رہی ہے۔"),
     ],
     "Purchase interest": [
         ("English", "Positive", "High intent", "Need this for Eid morning! Ordering right now."),
@@ -85,90 +92,92 @@ COMMENT_TEMPLATES = {
         ("Roman Urdu", "Positive", "High intent", "Inbox me details send kar dein."),
         ("Roman Urdu", "Positive", "High intent", "Order book karwana hai, WhatsApp number share karein."),
         ("Urdu", "Positive", "High intent", "مجھے یہ سوٹ آرڈر کرنا ہے، لنک بھیج دیں۔"),
+        ("Urdu", "Positive", "High intent", "عید کے لیے دو سوٹ بک کروانے ہیں، تفصیلات بھیجیں۔"),
     ],
 }
 
 TOPICS = list(COMMENT_TEMPLATES.keys())
 
-PRODUCT_CATALOG_SPECS = [
-    ("ZariLoom Lahore", "simulated", "ZariLoom-D2C-Catalog", "https://zariloom.pk/collections/lawn", [
-        ("ZL-EID-01", "Meherbaan Embroidered Chiffon Dupatta Lawn", "Eid Collection", "Swiss Lawn", "3-Piece Unstitched", 6450, 5490, "Lahore", "In Stock"),
-        ("ZL-EID-02", "Noorani Chikankari Festive Lawn Suit", "Eid Collection", "Schiffli Lawn", "3-Piece Stitched", 8950, 7600, "Karachi", "In Stock"),
-        ("ZL-EID-03", "Gulbahar Paste-Printed Eid Pret", "Eid Collection", "Jacquard Lawn", "3-Piece Stitched", 7800, 6800, "Islamabad", "Low Stock"),
-        ("ZL-EID-04", "Chashm-e-Rahat Organza Accent Lawn", "Eid Collection", "90/70 Combed Lawn", "3-Piece Unstitched", 6990, 5950, "Lahore", "In Stock"),
-        ("ZL-SUM-01", "Dhoop Kinara Floral 2-Piece Co-ord", "Summer Lawn", "Printed Lawn", "2-Piece Stitched", 4250, 3850, "Karachi", "In Stock"),
-        ("ZL-SUM-02", "Bagh-e-Jinnah Pastel Everyday Lawn", "Summer Lawn", "90/70 Lawn", "3-Piece Unstitched", 3990, 3590, "Lahore", "In Stock"),
-        ("ZL-SUM-03", "Sadaf Breeze Block-Print Kurti Set", "Summer Lawn", "Cambric Lawn", "2-Piece Unstitched", 3450, 3100, "Faisalabad", "In Stock"),
-        ("ZL-SUM-04", "Roohi Botanical Digital Lawn", "Summer Lawn", "Voile Dupatta Lawn", "3-Piece Unstitched", 4850, 4350, "Rawalpindi", "In Stock"),
-        ("ZL-1111-01", "Zeenat Flash-Drop Embroidered Lawn", "11.11 Sale", "Embroidered Lawn", "3-Piece Unstitched", 5900, 4130, "Karachi", "In Stock"),
-        ("ZL-1111-02", "Ambar Teal Monsoon Lawn Edition", "11.11 Sale", "Printed Lawn", "3-Piece Unstitched", 4600, 3220, "Lahore", "Low Stock"),
-        ("ZL-1111-03", "Haya Solid Tie-Dye Pret Suit", "11.11 Sale", "Slub Lawn", "2-Piece Stitched", 4400, 3080, "Islamabad", "In Stock"),
-        ("ZL-1111-04", "Shalimar Ivory Mirror-Work Lawn", "11.11 Sale", "Chikankari Lawn", "3-Piece Stitched", 7500, 5250, "Lahore", "Out of Stock"),
-        ("ZL-1212-01", "Suhana Crimson Winter-Clearance Lawn", "12.12 Sale", "90/70 Lawn", "3-Piece Unstitched", 5200, 3380, "Lahore", "In Stock"),
-        ("ZL-1212-02", "Kohinoor Gold Foil Festive Lawn", "12.12 Sale", "Foil Lawn", "3-Piece Stitched", 8200, 5330, "Karachi", "In Stock"),
-        ("ZL-1212-03", "Fiza Mint Everyday 2-Piece Lawn", "12.12 Sale", "Printed Lawn", "2-Piece Unstitched", 3600, 2340, "Faisalabad", "In Stock"),
-        ("ZL-1212-04", "Mahrukh Lavender Signature Lawn", "12.12 Sale", "Swiss Voile Lawn", "3-Piece Unstitched", 6100, 3965, "Rawalpindi", "In Stock"),
-    ]),
-    ("Sapphire", "reference", "Osama-Ansar/pakistani-fashion-catalogue", "https://github.com/Osama-Ansar/pakistani-fashion-catalogue", [
-        ("SAP-REF-01", "Sapphire Daily Unstitched Printed Lawn Vol II", "Summer Lawn", "Printed Lawn", "3-Piece Unstitched", 4590, 4590, "Lahore", "In Stock"),
-        ("SAP-REF-02", "Sapphire Eid Luxury Jacquard Lawn", "Eid Collection", "Jacquard Lawn", "3-Piece Stitched", 9990, 9990, "Karachi", "In Stock"),
-        ("SAP-REF-03", "Sapphire Intermix 2-Piece Shirt Trouser", "11.11 Sale", "Cambric Lawn", "2-Piece Unstitched", 3790, 2990, "Islamabad", "In Stock"),
-        ("SAP-REF-04", "Sapphire West-Inspired Lawn Kurta", "12.12 Sale", "Slub Lawn", "2-Piece Stitched", 4990, 3490, "Lahore", "In Stock"),
-    ]),
-    ("Khaadi", "reference", "Osama-Ansar/pakistani-fashion-catalogue", "https://github.com/Osama-Ansar/pakistani-fashion-catalogue", [
-        ("KHD-REF-01", "Khaadi Signature Floral Unstitched Lawn", "Summer Lawn", "Printed Lawn", "3-Piece Unstitched", 4800, 4800, "Karachi", "In Stock"),
-        ("KHD-REF-02", "Khaadi Festive Eid Embroidered Pret", "Eid Collection", "Embroidered Lawn", "3-Piece Stitched", 10500, 10500, "Lahore", "In Stock"),
-        ("KHD-REF-03", "Khaadi Fabrics Classic 2-Piece Set", "11.11 Sale", "Voile Lawn", "2-Piece Unstitched", 3900, 3120, "Rawalpindi", "In Stock"),
-        ("KHD-REF-04", "Khaadi End-of-Season Lawn Special", "12.12 Sale", "90/70 Lawn", "3-Piece Unstitched", 5400, 3780, "Islamabad", "In Stock"),
-    ]),
-    ("Gul Ahmed", "reference", "Osama-Ansar/pakistani-fashion-catalogue", "https://github.com/Osama-Ansar/pakistani-fashion-catalogue", [
-        ("GUL-REF-01", "Gul Ahmed Chunri Classic Lawn", "Summer Lawn", "90/70 Lawn", "3-Piece Unstitched", 5250, 5250, "Karachi", "In Stock"),
-        ("GUL-REF-02", "Gul Ahmed Tribute Eid Chikankari Lawn", "Eid Collection", "Chikankari Lawn", "3-Piece Unstitched", 7950, 7950, "Lahore", "In Stock"),
-        ("GUL-REF-03", "Gul Ahmed 11.11 Flash Lawn Trio", "11.11 Sale", "Printed Lawn", "3-Piece Unstitched", 4650, 3490, "Faisalabad", "In Stock"),
-        ("GUL-REF-04", "Gul Ahmed Festive Lacquer Lawn", "12.12 Sale", "Foil Lawn", "3-Piece Stitched", 8500, 5950, "Lahore", "In Stock"),
-    ]),
+SIMULATED_LAWN_CATALOG = [
+    ("ZL-EID-01", "Meherbaan Embroidered Chiffon Dupatta Lawn", "Eid Collection", "Swiss Lawn", "3-Piece Unstitched", 6450, 5490, "Lahore", "In Stock"),
+    ("ZL-EID-02", "Noorani Chikankari Festive Lawn Suit", "Eid Collection", "Schiffli Lawn", "3-Piece Stitched", 8950, 7600, "Karachi", "In Stock"),
+    ("ZL-EID-03", "Gulbahar Paste-Printed Eid Pret", "Eid Collection", "Jacquard Lawn", "3-Piece Stitched", 7800, 6800, "Islamabad", "Low Stock"),
+    ("ZL-EID-04", "Chashm-e-Rahat Organza Accent Lawn", "Eid Collection", "90/70 Combed Lawn", "3-Piece Unstitched", 6990, 5950, "Lahore", "In Stock"),
+    ("ZL-SUM-01", "Dhoop Kinara Floral 2-Piece Co-ord", "Summer Lawn", "Printed Lawn", "2-Piece Stitched", 4250, 3850, "Karachi", "In Stock"),
+    ("ZL-SUM-02", "Bagh-e-Jinnah Pastel Everyday Lawn", "Summer Lawn", "90/70 Lawn", "3-Piece Unstitched", 3990, 3590, "Lahore", "In Stock"),
+    ("ZL-SUM-03", "Sadaf Breeze Block-Print Kurti Set", "Summer Lawn", "Cambric Lawn", "2-Piece Unstitched", 3450, 3100, "Faisalabad", "In Stock"),
+    ("ZL-SUM-04", "Roohi Botanical Digital Lawn", "Summer Lawn", "Voile Dupatta Lawn", "3-Piece Unstitched", 4850, 4350, "Rawalpindi", "In Stock"),
+    ("ZL-1111-01", "Zeenat Flash-Drop Embroidered Lawn", "11.11", "Embroidered Lawn", "3-Piece Unstitched", 5900, 4130, "Karachi", "In Stock"),
+    ("ZL-1111-02", "Ambar Teal Monsoon Lawn Edition", "11.11", "Printed Lawn", "3-Piece Unstitched", 4600, 3220, "Lahore", "Low Stock"),
+    ("ZL-1111-03", "Haya Solid Tie-Dye Pret Suit", "11.11", "Slub Lawn", "2-Piece Stitched", 4400, 3080, "Islamabad", "In Stock"),
+    ("ZL-1111-04", "Shalimar Ivory Mirror-Work Lawn", "11.11", "Chikankari Lawn", "3-Piece Stitched", 7500, 5250, "Lahore", "Out of Stock"),
+    ("ZL-1212-01", "Suhana Crimson Winter-Clearance Lawn", "12.12", "90/70 Lawn", "3-Piece Unstitched", 5200, 3380, "Lahore", "In Stock"),
+    ("ZL-1212-02", "Kohinoor Gold Foil Festive Lawn", "12.12", "Foil Lawn", "3-Piece Stitched", 8200, 5330, "Karachi", "In Stock"),
+    ("ZL-1212-03", "Fiza Mint Everyday 2-Piece Lawn", "12.12", "Printed Lawn", "2-Piece Unstitched", 3600, 2340, "Faisalabad", "In Stock"),
+    ("ZL-1212-04", "Mahrukh Lavender Signature Lawn", "12.12", "Swiss Voile Lawn", "3-Piece Unstitched", 6100, 3965, "Rawalpindi", "In Stock"),
 ]
 
 
-def generate_products(collection_date: str = "2026-11-20") -> pd.DataFrame:
+def generate_products(
+    collection_date: str = "2026-11-27",
+    use_hf_live: bool = True,
+) -> pd.DataFrame:
     rows = []
-    idx = 1
-    for brand, rec_type, source, url, items in PRODUCT_CATALOG_SPECS:
-        for sku, title, campaign, fabric, piece_count, price_pkr, sale_pkr, city, avail in items:
-            rows.append(
-                {
-                    "product_id": f"PK-LAWN-{idx:03d}",
-                    "sku_code": sku,
-                    "title": title,
-                    "brand": brand,
-                    "category": "Lawn suit",
-                    "sub_category": campaign,
-                    "fabric": fabric,
-                    "piece_count": piece_count,
-                    "price_pkr": float(price_pkr),
-                    "sale_price_pkr": float(sale_pkr),
-                    "city_focus": city,
-                    "availability_status": avail,
-                    "record_type": rec_type,
-                    "data_source": source,
-                    "source_url": url,
-                    "collection_date": collection_date,
-                }
-            )
-            idx += 1
-    return pd.DataFrame(rows)
+    for idx, (sku, title, campaign, fabric, piece_count, price_pkr, sale_pkr, city, avail) in enumerate(
+        SIMULATED_LAWN_CATALOG, start=1
+    ):
+        rows.append(
+            {
+                "product_id": f"PK-LAWN-{idx:03d}",
+                "sku_code": sku,
+                "title": title,
+                "brand": D2C_BRAND,
+                "category": "Lawn suit",
+                "sub_category": campaign,
+                "fabric": fabric,
+                "piece_count": piece_count,
+                "price_pkr": float(price_pkr),
+                "sale_price_pkr": float(sale_pkr),
+                "city_focus": city,
+                "availability_status": avail,
+                "record_type": "simulated",
+                "data_source": "ZariLoom Lahore Synthetic Lawn Catalogue",
+                "source_url": "https://zariloom.pk/collections/lawn",
+                "collection_date": collection_date,
+                "reuse_permission": "Synthetic project catalog (unrestricted educational & demo use)",
+            }
+        )
+    sim_df = pd.DataFrame(rows)
+
+    hf_cache = DATA_DIR / "hf_reference_catalogue.csv"
+    hf_df = None
+    if use_hf_live:
+        try:
+            hf_df = fetch_hf_pakistani_catalogue(limit=75)
+            DATA_DIR.mkdir(parents=True, exist_ok=True)
+            hf_df.to_csv(hf_cache, index=False, encoding="utf-8-sig")
+        except Exception:
+            hf_df = None
+
+    if hf_df is None and hf_cache.exists():
+        hf_df = pd.read_csv(hf_cache)
+
+    if hf_df is not None and not hf_df.empty:
+        return pd.concat([hf_df, sim_df], ignore_index=True)
+
+    # Clear fallback if HuggingFace API is unreachable offline: marked explicitly as simulated.
+    return sim_df
 
 
 def generate_posts(
     n_posts: int = 3200,
     seed: int = 42,
-    collection_date: str = "2026-11-20",
+    collection_date: str = "2026-11-27",
 ) -> pd.DataFrame:
     if not (2500 <= n_posts <= 4000):
         raise ValueError("n_posts must be between 2500 and 4000 per ecosystem spec.")
     rng = np.random.default_rng(seed)
 
-    # Multipliers encode domain behavior: Reels & Styling Videos attract higher views/shares.
     content_view_mult = {
         "Reel": 2.35,
         "Styling Video": 1.85,
@@ -191,7 +200,7 @@ def generate_posts(
     }
 
     brands = rng.choice(
-        [D2C_BRAND, *REFERENCE_BRANDS],
+        [D2C_BRAND, *BENCHMARK_BRANDS],
         size=n_posts,
         p=[0.74, 0.10, 0.09, 0.07],
     )
@@ -201,7 +210,6 @@ def generate_posts(
     days_since_post = rng.integers(1, 180, size=n_posts)
 
     anomaly_flags = np.zeros(n_posts, dtype=int)
-    # 1 = viral breakout, 2 = engagement collapse, 3 = complaint storm
     viral_idx = rng.choice(n_posts, size=18, replace=False)
     remaining = np.setdiff1d(np.arange(n_posts), viral_idx)
     drop_idx = rng.choice(remaining, size=14, replace=False)
@@ -250,7 +258,7 @@ def generate_posts(
             comments_cnt = max(comments_cnt, int(round(likes * rng.uniform(0.85, 1.4))))
         shares = max(1, int(round(views_int * eng_rate * rng.uniform(0.08, 0.16))))
 
-        is_ref = brand != D2C_BRAND
+        is_bench = brand != D2C_BRAND
         rows.append(
             {
                 "post_id": f"POST-{i + 1:05d}",
@@ -264,16 +272,21 @@ def generate_posts(
                 "shares": shares,
                 "views": views_int,
                 "days_since_post": days,
-                "record_type": "reference" if is_ref else "simulated",
+                "record_type": "simulated",
                 "data_source": (
-                    "Public Retail Benchmark Context" if is_ref else "ZariLoom Lahore Simulator"
+                    "Simulated Brand Benchmark (calibrated to thesesjournal.com 2026 study)"
+                    if is_bench
+                    else "ZariLoom Lahore Engagement Simulator"
                 ),
                 "source_url": (
-                    "https://github.com/Osama-Ansar/pakistani-fashion-catalogue"
-                    if is_ref
+                    "https://thesesjournal.com/"
+                    if is_bench
                     else "https://zariloom.pk/campaigns"
                 ),
                 "collection_date": collection_date,
+                "reuse_permission": (
+                    "Synthetic engagement simulation (benchmark calibrated; unrestricted academic reuse)"
+                ),
                 "_anomaly_seed": int(anomaly_flags[i]),
             }
         )
@@ -284,7 +297,7 @@ def generate_comments(
     posts_df: pd.DataFrame,
     n_comments: int = 12000,
     seed: int = 42,
-    collection_date: str = "2026-11-20",
+    collection_date: str = "2026-11-27",
 ) -> pd.DataFrame:
     if n_comments < 10_000:
         raise ValueError("n_comments must be at least 10,000 per ecosystem spec.")
@@ -293,14 +306,13 @@ def generate_comments(
     post_ids = posts_df["post_id"].to_numpy()
     campaigns = posts_df["campaign"].to_numpy()
     ctypes = posts_df["content_type"].to_numpy()
-    record_types = posts_df["record_type"].to_numpy()
+    brands = posts_df["brand"].to_numpy()
     anomaly_seed = (
         posts_df["_anomaly_seed"].to_numpy()
         if "_anomaly_seed" in posts_df.columns
         else np.zeros(len(posts_df), dtype=int)
     )
 
-    # Ensure complaint-storm posts receive concentrated comment clusters so anomaly detection catches them.
     storm_positions = np.where(anomaly_seed == 3)[0]
     weights = np.ones(len(posts_df), dtype=float)
     weights[storm_positions] = 14.0
@@ -323,6 +335,7 @@ def generate_comments(
     for idx in selected_indices:
         camp = str(campaigns[idx])
         ctype = str(ctypes[idx])
+        brand = str(brands[idx])
         aseed = int(anomaly_seed[idx])
 
         p_map = base_topic_probs.copy()
@@ -337,7 +350,7 @@ def generate_comments(
                 "Fabric quality": 0.02,
                 "Purchase interest": 0.02,
             }
-        elif camp in ("11.11 Sale", "12.12 Sale") or ctype == "Sale Announcement":
+        elif camp in ("11.11", "12.12") or ctype == "Sale Announcement":
             p_map["Discounts"] += 0.14
             p_map["Price inquiry"] += 0.05
             p_map["Purchase interest"] += 0.03
@@ -353,13 +366,12 @@ def generate_comments(
         choices = COMMENT_TEMPLATES[topic]
         lang, sentiment, intent, text = choices[int(rng.integers(0, len(choices)))]
 
-        # Add light natural city/campaign variations while keeping literal template phrases common.
         if rng.random() < 0.25 and lang in ("English", "Roman Urdu"):
             city = str(rng.choice(CITIES))
             if "Karachi" not in text and "Lahore" not in text and "Islamabad" not in text:
                 text = f"{text} ({city})"
 
-        is_ref = str(record_types[idx]) == "reference"
+        is_bench = brand != D2C_BRAND
         rows.append(
             {
                 "post_id": str(post_ids[idx]),
@@ -368,34 +380,42 @@ def generate_comments(
                 "topic": topic,
                 "sentiment": sentiment,
                 "purchase_intent": intent,
-                "record_type": "reference" if is_ref else "simulated",
+                "record_type": "simulated",
                 "data_source": (
-                    "Public Retail Benchmark Context" if is_ref else "ZariLoom Lahore Simulator"
+                    "Simulated Brand Benchmark Comments"
+                    if is_bench
+                    else "ZariLoom Lahore Comment Simulator"
                 ),
                 "source_url": (
-                    "https://github.com/Osama-Ansar/pakistani-fashion-catalogue"
-                    if is_ref
+                    "https://thesesjournal.com/"
+                    if is_bench
                     else "https://zariloom.pk/campaigns"
                 ),
                 "collection_date": collection_date,
+                "reuse_permission": (
+                    "Synthetic trilingual comment corpus (unrestricted academic & portfolio reuse)"
+                ),
             }
         )
 
     return pd.DataFrame(rows)
 
 
-def generate_all(output_dir: Path = DATA_DIR, n_posts: int = 3200, n_comments: int = 12000) -> dict:
+def generate_all(
+    output_dir: Path = DATA_DIR,
+    n_posts: int = 3200,
+    n_comments: int = 12000,
+    use_hf_live: bool = True,
+) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
-    today = date(2026, 11, 20).isoformat()
+    today = date(2026, 11, 27).isoformat()
 
-    products_df = generate_products(collection_date=today)
+    products_df = generate_products(collection_date=today, use_hf_live=use_hf_live)
     posts_with_seed = generate_posts(n_posts=n_posts, collection_date=today)
     comments_df = generate_comments(posts_with_seed, n_comments=n_comments, collection_date=today)
 
-    # Strip internal simulation seed column before persisting CSV contract.
     posts_df = posts_with_seed.drop(columns=["_anomaly_seed"])
 
-    # Sync post comments_count lightly to reflect >= linked comment count where needed.
     linked_counts = comments_df.groupby("post_id").size().rename("linked_cnt")
     posts_df = posts_df.merge(linked_counts, on="post_id", how="left")
     posts_df["linked_cnt"] = posts_df["linked_cnt"].fillna(0).astype(int)
@@ -412,6 +432,7 @@ def generate_all(output_dir: Path = DATA_DIR, n_posts: int = 3200, n_comments: i
 
     return {
         "products": len(products_df),
+        "reference_products": int((products_df["record_type"] == "reference").sum()),
         "posts": len(posts_df),
         "comments": len(comments_df),
         "products_csv": str(products_path),

@@ -376,25 +376,25 @@ def provenance():
     try:
         products_by_type = pd.read_sql_query(
             """
-            SELECT record_type, data_source, source_url, COUNT(*) AS count
+            SELECT record_type, data_source, source_url, collection_date, reuse_permission, COUNT(*) AS count
             FROM products
-            GROUP BY record_type, data_source, source_url
+            GROUP BY record_type, data_source, source_url, collection_date, reuse_permission
             """,
             conn,
         ).to_dict(orient="records")
         posts_by_type = pd.read_sql_query(
             """
-            SELECT record_type, data_source, COUNT(*) AS count
+            SELECT record_type, data_source, source_url, collection_date, reuse_permission, COUNT(*) AS count
             FROM posts
-            GROUP BY record_type, data_source
+            GROUP BY record_type, data_source, source_url, collection_date, reuse_permission
             """,
             conn,
         ).to_dict(orient="records")
         comments_by_type = pd.read_sql_query(
             """
-            SELECT record_type, data_source, COUNT(*) AS count
+            SELECT record_type, data_source, source_url, collection_date, reuse_permission, COUNT(*) AS count
             FROM comments
-            GROUP BY record_type, data_source
+            GROUP BY record_type, data_source, source_url, collection_date, reuse_permission
             """,
             conn,
         ).to_dict(orient="records")
@@ -405,7 +405,35 @@ def provenance():
     finally:
         conn.close()
 
+    external_references = [
+        {
+            "name": "2026 Pakistani Fashion Brand Monitoring Paper",
+            "scope": "10,602 social observations across 17 Pakistani fashion brands & 7 platforms",
+            "role": "Benchmark calibration only (not redistributed row-by-row)",
+            "url": "https://thesesjournal.com/",
+            "collection_date": "2026-11-20",
+            "reuse_permission": "Academic citation & aggregate calibration only",
+        },
+        {
+            "name": "Open Data Pakistan E-Commerce Dataset",
+            "scope": "~500,000 historical Pakistani e-commerce orders (transaction-only context, NOT social comments)",
+            "role": "Transaction cadence & PKR discount/seasonal order context (11.11, 12.12, Eid)",
+            "url": "https://opendata.com.pk/",
+            "collection_date": "2026-11-20",
+            "reuse_permission": "Open public dataset (transaction context only)",
+        },
+        {
+            "name": "HuggingFace Osama-Ansar/pakistani-fashion-catalogue",
+            "scope": "75 real product records across 5 Pakistani retailers (Breakout, Charcoal, Cougar, Engine, Outfitters) with PKR prices",
+            "role": "Real reference product catalogue (record_type = reference)",
+            "url": "https://huggingface.co/datasets/Osama-Ansar/pakistani-fashion-catalogue",
+            "collection_date": "2026-11-27",
+            "reuse_permission": "Public HuggingFace dataset (license: other; attribution retained)",
+        },
+    ]
+
     return {
+        "external_references": external_references,
         "products_provenance": products_by_type,
         "posts_provenance": posts_by_type,
         "comments_provenance": comments_by_type,

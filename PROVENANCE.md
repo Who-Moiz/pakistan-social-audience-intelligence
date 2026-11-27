@@ -2,28 +2,37 @@
 
 > **Project 3 / Phase 3 — Pakistan Social Audience & Campaign Intelligence Engine**
 
-Transparency between **reference records** and **simulated engagement data** is enforced across both the CSV schemas (`record_type`, `data_source`, `source_url`, `collection_date`) and the **Data Provenance** tab inside the web application.
+Every row across `data/products.csv`, `data/posts.csv`, and `data/comments.csv` carries explicit provenance metadata (`record_type`, `data_source`, `source_url`, `collection_date`, `reuse_permission`) and is surfaced inside the **Data Provenance** tab of the React web app. Real reference catalogue records (`record_type = "reference"`) are strictly separated from simulated social engagement and comment rows (`record_type = "simulated"`).
 
-## 1. Reference Product Catalogue (`data/products.csv`)
+---
 
-- **Schema Inspiration:** Modeled on the public `Osama-Ansar/pakistani-fashion-catalogue` structure (`product_id`, `sku_code`, `title`, `brand`, `category`, `sub_category`, `fabric`, `piece_count`, `price_pkr`, `sale_price_pkr`, `city_focus`, `availability_status`).
-- **Record Type:** `reference` for catalog SKU templates & public retailer price-tier context (**Sapphire**, **Khaadi**, **Gul Ahmed** benchmark ranges in PKR), and `simulated` for the Lahore-based D2C flagship brand **ZariLoom Lahore**.
-- **Source URL:** `https://github.com/Osama-Ansar/pakistani-fashion-catalogue` (schema & category benchmark reference).
+## 1. Academic & Open Public References
 
-## 2. Social Posts (`data/posts.csv` — 3,200 rows)
+| Reference | Scope & Context | URL | Collection / Citation Date | Reuse Permission Note |
+|---|---|---|---|---|
+| **2026 Pakistani Fashion Brand Monitoring Paper** | `10,602` social observations across `17` Pakistani fashion brands and `7` social platforms | https://thesesjournal.com/ | `2026-11-20` | Academic citation & aggregate statistical calibration only — raw posts are not redistributed; used to calibrate synthetic platform & content-format multipliers alongside Sapphire, Khaadi, and Gul Ahmed benchmark context. |
+| **Open Data Pakistan E-Commerce Dataset** | `~500,000` historical Pakistani e-commerce orders (**transaction-only context, NOT social media comments**) | https://opendata.com.pk/ | `2026-11-20` | Open public dataset — strictly order/transaction-level context informing PKR order values and `11.11` / `12.12` / `Eid Collection` seasonal spikes; never represented as social comments. |
+| **HuggingFace `Osama-Ansar/pakistani-fashion-catalogue`** | `75` real product records across `5` Pakistani retailers (`Breakout`, `Charcoal`, `Cougar`, `Engine`, `Outfitters`) with PKR prices, colors, sizes, and product URLs | https://huggingface.co/datasets/Osama-Ansar/pakistani-fashion-catalogue | `2026-11-27` | Public HuggingFace dataset (`license: other`); fetched live via `backend/load_hf_catalog.py` without authentication and retained with full URL & attribution (`record_type = "reference"`). |
 
-- **Reference Rows (`record_type = "reference"`):** Public brand benchmark context rows reflecting campaign cadences and content mixes (`Reel`, `Product Photo`, `Influencer Post`, `Styling Video`, `Sale Announcement`, `Eid Campaign`) for Pakistani women's lawn retail brands (`Sapphire`, `Khaadi`, `Gul Ahmed`).
-- **Simulated Rows (`record_type = "simulated"`):** Synthetic campaign engagement telemetry for **ZariLoom Lahore** across `Instagram`, `TikTok`, `Facebook`, and `YouTube` for `Eid Collection`, `11.11 Sale`, `12.12 Sale`, and `Summer Lawn`, including controlled statistical anomalies (viral Reels, delivery-complaint spikes, engagement drops) for validating anomaly detection.
+---
 
-## 3. Bilingual & Trilingual Audience Comments (`data/comments.csv` — 12,000+ rows)
+## 2. Dataset Separation (`record_type`)
 
-- **Languages:** `English`, `Roman Urdu`, and `Urdu` (Nastaliq/Unicode script).
-- **Record Types:**
-  - `simulated`: Seeded synthetic customer comments aligned to each post's campaign, platform, and anomaly profile.
-  - `youtube_ingested` / `live_sentiment`: Real or dry-run YouTube comments ingested from **Project 1 / Phase 2 (`youtube-comment-sentiment-analysis`)** (`youtube_sentiment_results.csv` + `sentiment_summary.json`).
+### A. Product Catalogue (`data/products.csv`)
+- **`record_type = "reference"` (75 rows):** Fetched directly from `Osama-Ansar/pakistani-fashion-catalogue` via [`backend/load_hf_catalog.py`](backend/load_hf_catalog.py). To refresh the live snapshot:
+  ```powershell
+  python -m backend.load_hf_catalog
+  ```
+- **`record_type = "simulated"` (16 rows):** Lahore D2C women's lawn suit SKUs (**ZariLoom Lahore**) spanning `Eid Collection`, `11.11`, `12.12`, and `Summer Lawn`. If HuggingFace is ever unreachable offline during regeneration, fallback catalog rows remain marked `simulated`.
 
-## 4. Downstream Campaign Export (`exports/ad_budget_campaigns.csv`)
+### B. Social Posts (`data/posts.csv` — 3,200 rows)
+- **`record_type = "simulated"`:** Synthetic campaign engagement records across `Instagram`, `TikTok`, `Facebook`, and `YouTube` for `ZariLoom Lahore` plus Pakistani lawn retail benchmark context (`Sapphire`, `Khaadi`, `Gul Ahmed`) covering `Reel`, `Product Photo`, `Influencer Post`, `Styling Video`, `Sale Announcement`, and `Eid Campaign`, with controlled anomalies for detector validation.
+- **`record_type = "publisher_synced"` / `"youtube_ingested"`:** Live or dry-run YouTube posts synced from **Project 4 / Phase 1** or **Project 1 / Phase 2**.
 
-- Aggregated and projected into the strict 12-column schema required by **Project 2 / Phase 4 (`digital-advertising-budget-optimizer`)**:
+### C. Audience Comments (`data/comments.csv` — 12,000+ rows)
+- **`record_type = "simulated"`:** Linked trilingual comment corpus in **English**, **Roman Urdu**, and **Urdu (Unicode script)** covering `Price inquiry`, `Fabric quality`, `Sizing`, `Delivery`, `Discounts`, `Availability`, `Purchase interest`, and `Delivery complaint`.
+- **`record_type = "youtube_ingested"`:** Comments ingested from **Project 1 / Phase 2 (`youtube-comment-sentiment-analysis`)**.
+
+## 3. Downstream Budget Export (`exports/ad_budget_campaigns.csv`)
+- Projects campaign telemetry into the strict 12-column schema consumed by **Project 2 / Phase 4 (`digital-advertising-budget-optimizer`)**:
   `date,campaign,platform,impressions,clicks,spend,conversions,revenue,age,gender,city,device`.
-- Note that `Instagram`, `TikTok`, `Facebook`, `YouTube`, and `Google` channel figures represent simulated D2C attribution projections derived from post/comment performance and must not be treated as live ad-account billing data.

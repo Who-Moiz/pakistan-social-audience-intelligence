@@ -44,6 +44,20 @@ def init_db(db_path: Path | None = None, force_seed: bool = False) -> Path:
 
     conn = get_connection(target)
     try:
+        # Handle seamless schema upgrade if an older local DB lacks reuse_permission.
+        existing_cols = {
+            row[1] for row in conn.execute("PRAGMA table_info(products)").fetchall()
+        }
+        if existing_cols and "reuse_permission" not in existing_cols:
+            conn.executescript(
+                """
+                DROP TABLE IF EXISTS comments;
+                DROP TABLE IF EXISTS posts;
+                DROP TABLE IF EXISTS products;
+                """
+            )
+            force_seed = True
+
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS products (
@@ -62,7 +76,8 @@ def init_db(db_path: Path | None = None, force_seed: bool = False) -> Path:
                 record_type TEXT,
                 data_source TEXT,
                 source_url TEXT,
-                collection_date TEXT
+                collection_date TEXT,
+                reuse_permission TEXT
             );
 
             CREATE TABLE IF NOT EXISTS posts (
@@ -80,7 +95,8 @@ def init_db(db_path: Path | None = None, force_seed: bool = False) -> Path:
                 record_type TEXT,
                 data_source TEXT,
                 source_url TEXT,
-                collection_date TEXT
+                collection_date TEXT,
+                reuse_permission TEXT
             );
 
             CREATE TABLE IF NOT EXISTS comments (
@@ -94,7 +110,8 @@ def init_db(db_path: Path | None = None, force_seed: bool = False) -> Path:
                 record_type TEXT,
                 data_source TEXT,
                 source_url TEXT,
-                collection_date TEXT
+                collection_date TEXT,
+                reuse_permission TEXT
             );
 
             CREATE INDEX IF NOT EXISTS idx_posts_platform ON posts(platform);
@@ -190,8 +207,8 @@ def ingest_youtube_sentiment(
             INSERT OR REPLACE INTO posts (
                 post_id, brand, platform, campaign, content_type, product_category,
                 likes, comments_count, shares, views, days_since_post,
-                record_type, data_source, source_url, collection_date
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                record_type, data_source, source_url, collection_date, reuse_permission
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 post_id,
@@ -209,6 +226,7 @@ def ingest_youtube_sentiment(
                 "Project 1 / Phase 2 YouTube Sentiment",
                 src_url,
                 today,
+                "YouTube Data API v3 public comment ingestion (user-triggered)",
             ),
         )
 
@@ -234,6 +252,7 @@ def ingest_youtube_sentiment(
                     "Project 1 / Phase 2 YouTube Sentiment",
                     src_url,
                     today,
+                    "YouTube Data API v3 public comment ingestion",
                 )
             )
 
@@ -241,8 +260,8 @@ def ingest_youtube_sentiment(
             """
             INSERT INTO comments (
                 post_id, comment_text, language_type, topic, sentiment, purchase_intent,
-                record_type, data_source, source_url, collection_date
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                record_type, data_source, source_url, collection_date, reuse_permission
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             to_insert,
         )
@@ -268,8 +287,9 @@ def ingest_publisher_videos(videos: list[dict], db_path: Path | None = None) -> 
                 INSERT OR IGNORE INTO products (
                     product_id, sku_code, title, brand, category, sub_category,
                     fabric, piece_count, price_pkr, sale_price_pkr, city_focus,
-                    availability_status, record_type, data_source, source_url, collection_date
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    availability_status, record_type, data_source, source_url,
+                    collection_date, reuse_permission
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     str(pid),
@@ -288,6 +308,7 @@ def ingest_publisher_videos(videos: list[dict], db_path: Path | None = None) -> 
                     "Project 4 / Phase 1 Video Publisher",
                     str(v.get("youtube_url") or ""),
                     today,
+                    "Internal ecosystem sync from Project 4 / Phase 1",
                 ),
             )
             inserted_products += 1
@@ -297,8 +318,8 @@ def ingest_publisher_videos(videos: list[dict], db_path: Path | None = None) -> 
                 INSERT OR IGNORE INTO posts (
                     post_id, brand, platform, campaign, content_type, product_category,
                     likes, comments_count, shares, views, days_since_post,
-                    record_type, data_source, source_url, collection_date
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    record_type, data_source, source_url, collection_date, reuse_permission
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     post_id,
@@ -316,6 +337,7 @@ def ingest_publisher_videos(videos: list[dict], db_path: Path | None = None) -> 
                     "Project 4 / Phase 1 Video Publisher",
                     str(v.get("youtube_url") or ""),
                     today,
+                    "Internal ecosystem sync from Project 4 / Phase 1",
                 ),
             )
             inserted_posts += 1

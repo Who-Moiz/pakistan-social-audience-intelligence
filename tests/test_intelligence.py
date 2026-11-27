@@ -13,16 +13,15 @@ from backend.ml_pipeline import run_anomaly_detection, run_audience_clustering
 from backend.qa_engine import answer_marketing_question
 
 
-def test_dataset_generation_and_db_pipeline(tmp_path: Path, monkeypatch):
+def test_dataset_generation_provenance_and_db_pipeline(tmp_path: Path, monkeypatch):
     data_dir = tmp_path / "data"
     db_file = data_dir / "test_audience.db"
     monkeypatch.setattr(db_mod, "DATA_DIR", data_dir)
     monkeypatch.setattr(db_mod, "DEFAULT_DB_PATH", db_file)
 
-    stats = generate_all(output_dir=data_dir, n_posts=2600, n_comments=10200)
+    stats = generate_all(output_dir=data_dir, n_posts=2600, n_comments=10200, use_hf_live=False)
     assert 2500 <= stats["posts"] <= 4000
     assert stats["comments"] >= 10000
-    assert stats["products"] >= 20
 
     posts = pd.read_csv(data_dir / "posts.csv")
     comments = pd.read_csv(data_dir / "comments.csv")
@@ -39,7 +38,15 @@ def test_dataset_generation_and_db_pipeline(tmp_path: Path, monkeypatch):
         "views",
         "days_since_post",
         "record_type",
+        "data_source",
+        "source_url",
+        "collection_date",
+        "reuse_permission",
     }.issubset(posts.columns)
+    assert set(posts["campaign"]) == {"Eid Collection", "11.11", "12.12", "Summer Lawn"}
+    assert {"Sapphire", "Khaadi", "Gul Ahmed", "ZariLoom Lahore"}.issubset(set(posts["brand"]))
+    assert set(posts["record_type"]) == {"simulated"}
+
     assert {
         "post_id",
         "comment_text",
@@ -48,8 +55,16 @@ def test_dataset_generation_and_db_pipeline(tmp_path: Path, monkeypatch):
         "sentiment",
         "purchase_intent",
         "record_type",
+        "data_source",
+        "source_url",
+        "collection_date",
+        "reuse_permission",
     }.issubset(comments.columns)
     assert set(comments["language_type"]) == {"English", "Roman Urdu", "Urdu"}
+    # Verify actual Urdu Unicode script comments exist in quantity.
+    urdu_script_count = comments["comment_text"].str.contains(r"[\u0600-\u06FF]", regex=True).sum()
+    assert urdu_script_count >= 500
+    assert set(comments["record_type"]) == {"simulated"}
 
     db_mod.init_db(db_file)
     clust = run_audience_clustering(db_path=db_file)
@@ -70,7 +85,6 @@ def test_dataset_generation_and_db_pipeline(tmp_path: Path, monkeypatch):
     assert (exported_df["clicks"] <= exported_df["impressions"]).all()
     assert (exported_df["conversions"] <= exported_df["clicks"]).all()
 
-    # Cross-validate exported CSV directly with Project 2 strict validator if available.
     opt_src = Path(__file__).resolve().parents[2] / "Digital Advertising Budget Optimizer" / "src"
     if opt_src.exists():
         sys.path.insert(0, str(opt_src))
@@ -82,7 +96,7 @@ def test_dataset_generation_and_db_pipeline(tmp_path: Path, monkeypatch):
     assert len(signals["platform_signals"]) == 5
 
 
-def test_fastapi_endpoints(tmp_path: Path, monkeypatch):
+def test_fastapi_five_questions_and_provenance(tmp_path: Path, monkeypatch):
     data_dir = tmp_path / "data"
     db_file = data_dir / "api_test.db"
     monkeypatch.setattr(db_mod, "DATA_DIR", data_dir)
@@ -97,16 +111,31 @@ def test_fastapi_endpoints(tmp_path: Path, monkeypatch):
     wants = client.get("/api/audience-wants").json()
     assert len(wants["topics"]) == 8
     assert len(wants["languages"]) == 3
+    assert len(client.get("/api/anomalies").json()["anomalies"]) >= 5
+    assert len(client.get("/api/clusters").json()["segments"]) == 5
     assert len(client.get("/api/action-plan").json()["actions"]) == 4
-    assert client.post("/api/qa", json={"question": "What does the audience want in Roman Urdu?"}).status_code == 200
-    assert client.post(
-        "/api/ingest/youtube-sentiment",
-        json={
-            "video_id": "PKLAWN00001",
-            "campaign": "Eid Collection",
-            "comments": [
-                {"comment": "Price please? Need for Eid!", "sentiment": "Positive"},
-                {"comment": "Delivery kitne din mein hogi?", "sentiment": "Neutral"},
-            ],
-        },
-    ).status_code == 200
+
+    prov = client.get("/api/provenance").json()
+    ref_urls = {r["url"] for r in prov["external_references"]}
+    assert "https://thesesjournal.com/" in ref_urls
+    assert "https://opendata.com.pk/" in ref_urls
+    assert "https://huggingface.co/datasets/Osama-Ansar/pakistani-fashion-catalogue" in ref_urls
+
+    assert (
+        client.post("/api/qa", json={"question": "What does the audience want in Roman Urdu?"}).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/ingest/youtube-sentiment",
+            json={
+                "video_id": "PKLAWN00001",
+                "campaign": "Eid Collection",
+                "comments": [
+                    {"comment": "Price please? Need for Eid!", "sentiment": "Positive"},
+                    {"comment": "Delivery kitne din mein hogi?", "sentiment": "Neutral"},
+                ],
+            },
+        ).status_code
+        == 200
+    )

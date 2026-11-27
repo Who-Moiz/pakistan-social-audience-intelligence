@@ -95,8 +95,8 @@ def export_for_budget_optimizer(
 
     campaign_slugs = {
         "Eid Collection": "eid_collection",
-        "11.11 Sale": "sale_11_11",
-        "12.12 Sale": "sale_12_12",
+        "11.11": "sale_11_11",
+        "12.12": "sale_12_12",
         "Summer Lawn": "summer_lawn",
     }
 

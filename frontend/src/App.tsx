@@ -305,8 +305,8 @@ export default function App() {
               <select value={campaignFilter} onChange={(e) => setCampaignFilter(e.target.value)}>
                 <option value="All">All Campaigns</option>
                 <option value="Eid Collection">Eid Collection</option>
-                <option value="11.11 Sale">11.11 Sale</option>
-                <option value="12.12 Sale">12.12 Sale</option>
+                <option value="11.11">11.11</option>
+                <option value="12.12">12.12</option>
                 <option value="Summer Lawn">Summer Lawn</option>
               </select>
             </div>
@@ -742,31 +742,64 @@ export default function App() {
 
       {tab === "provenance" && (
         <div className="card">
-          <h2 style={{ margin: 0, fontSize: 18 }}>Data Provenance &amp; Lawn Catalogue</h2>
+          <h2 style={{ margin: 0, fontSize: 18 }}>Data Provenance &amp; Academic / Open References</h2>
           <p style={{ margin: "4px 0 14px", color: "#475569", fontSize: 13 }}>
-            Explicit separation between public retailer catalog benchmarks (<code>reference</code>)
+            Strict separation between open reference records (<code>record_type = reference</code>)
             and simulated/ingested engagement logs (<code>simulated</code>,{" "}
-            <code>youtube_ingested</code>, <code>publisher_synced</code>).
+            <code>youtube_ingested</code>, <code>publisher_synced</code>), with full source URLs,
+            collection dates, and reuse-permission notes.
           </p>
+
+          <h3 style={{ fontSize: 14 }}>External Academic &amp; Open Data References</h3>
+          <table style={{ marginBottom: 18 }}>
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Scope &amp; Context</th>
+                <th>URL</th>
+                <th>Date</th>
+                <th>Reuse Permission</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(provenanceData?.external_references || []).map((ref: any, idx: number) => (
+                <tr key={idx}>
+                  <td><strong>{ref.name}</strong></td>
+                  <td>{ref.scope}</td>
+                  <td>
+                    <a href={ref.url} target="_blank" rel="noreferrer" style={{ color: "#0f766e" }}>
+                      {ref.url}
+                    </a>
+                  </td>
+                  <td>{ref.collection_date}</td>
+                  <td>{ref.reuse_permission}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
 
           <div className="grid-2" style={{ marginBottom: 16 }}>
             <div>
-              <h3 style={{ fontSize: 14 }}>Posts Provenance</h3>
+              <h3 style={{ fontSize: 14 }}>Products Provenance</h3>
               <table>
                 <thead>
                   <tr>
                     <th>Record Type</th>
                     <th>Source</th>
+                    <th>Reuse Permission</th>
                     <th>Rows</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {(provenanceData?.posts_provenance || []).map((p: any, i: number) => (
+                  {(provenanceData?.products_provenance || []).map((p: any, i: number) => (
                     <tr key={i}>
                       <td>
-                        <span className="pill pill-neu">{p.record_type}</span>
+                        <span className={`pill ${p.record_type === "reference" ? "pill-pos" : "pill-neu"}`}>
+                          {p.record_type}
+                        </span>
                       </td>
                       <td>{p.data_source}</td>
+                      <td>{p.reuse_permission}</td>
                       <td>{p.count}</td>
                     </tr>
                   ))}
@@ -774,22 +807,30 @@ export default function App() {
               </table>
             </div>
             <div>
-              <h3 style={{ fontSize: 14 }}>Comments Provenance</h3>
+              <h3 style={{ fontSize: 14 }}>Posts &amp; Comments Provenance</h3>
               <table>
                 <thead>
                   <tr>
-                    <th>Record Type</th>
+                    <th>Table / Type</th>
                     <th>Source</th>
+                    <th>Date</th>
                     <th>Rows</th>
                   </tr>
                 </thead>
                 <tbody>
+                  {(provenanceData?.posts_provenance || []).map((p: any, i: number) => (
+                    <tr key={`post-${i}`}>
+                      <td><span className="pill pill-neu">posts · {p.record_type}</span></td>
+                      <td>{p.data_source}</td>
+                      <td>{p.collection_date}</td>
+                      <td>{p.count}</td>
+                    </tr>
+                  ))}
                   {(provenanceData?.comments_provenance || []).map((c: any, i: number) => (
-                    <tr key={i}>
-                      <td>
-                        <span className="pill pill-neu">{c.record_type}</span>
-                      </td>
+                    <tr key={`cmt-${i}`}>
+                      <td><span className="pill pill-neu">comments · {c.record_type}</span></td>
                       <td>{c.data_source}</td>
+                      <td>{c.collection_date}</td>
                       <td>{c.count}</td>
                     </tr>
                   ))}
@@ -798,33 +839,33 @@ export default function App() {
             </div>
           </div>
 
-          <h3 style={{ fontSize: 14 }}>Pakistani Lawn Suit Catalog (PKR)</h3>
+          <h3 style={{ fontSize: 14 }}>Product Catalogue Sample (Reference HF + Simulated Lawn SKUs)</h3>
           <table>
             <thead>
               <tr>
-                <th>SKU</th>
+                <th>SKU / ID</th>
                 <th>Title</th>
                 <th>Brand</th>
-                <th>Campaign</th>
+                <th>Category</th>
                 <th>Price (PKR)</th>
-                <th>Sale (PKR)</th>
-                <th>Type</th>
+                <th>Record Type</th>
+                <th>Data Source</th>
               </tr>
             </thead>
             <tbody>
-              {(provenanceData?.products || []).slice(0, 16).map((p: any) => (
+              {(provenanceData?.products || []).slice(0, 20).map((p: any) => (
                 <tr key={p.product_id}>
                   <td>{p.sku_code}</td>
                   <td>{p.title}</td>
                   <td>{p.brand}</td>
-                  <td>{p.sub_category}</td>
+                  <td>{p.category} · {p.sub_category}</td>
                   <td>Rs. {Number(p.price_pkr).toLocaleString()}</td>
-                  <td>Rs. {Number(p.sale_price_pkr).toLocaleString()}</td>
                   <td>
                     <span className={`pill ${p.record_type === "reference" ? "pill-pos" : "pill-neu"}`}>
                       {p.record_type}
                     </span>
                   </td>
+                  <td>{p.data_source}</td>
                 </tr>
               ))}
             </tbody>
